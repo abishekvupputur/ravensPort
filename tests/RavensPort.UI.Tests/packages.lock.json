@@ -4,13 +4,13 @@
     "net10.0": {
       "Avalonia.Headless": {
         "type": "Direct",
-        "requested": "[12.1.5, )",
-        "resolved": "12.1.5",
-        "contentHash": "0s3+IiZ/lP7A2R80OOFc3YiSK3qnWOLO9KVsMBGjLX/kg4JSsU2YJiAMNTZIihDmIOYV0VHECJCzsSNKCTMXww==",
+        "requested": "[12.2.0, )",
+        "resolved": "12.2.0",
+        "contentHash": "U4iPjY6RvonX5t8+u2zMLG91ElgGBlW5DtA23tWmfztDvJtTZuVwBQLkwCSWlNbBitNyUAWGl8vlz7c7iAIm8Q==",
         "dependencies": {
-          "Avalonia": "12.1.5",
-          "Avalonia.Fonts.Inter": "12.1.5",
-          "Avalonia.HarfBuzz": "12.1.5"
+          "Avalonia": "12.2.0",
+          "Avalonia.Fonts.Inter": "12.2.0",
+          "Avalonia.HarfBuzz": "12.2.0"
         }
       },
       "coverlet.collector": {
@@ -89,10 +89,10 @@
       },
       "Avalonia.Fonts.Inter": {
         "type": "Transitive",
-        "resolved": "12.1.5",
-        "contentHash": "SeFNLktbuxrHxUzPjYubzWB1O9HVCNo3IezZZ9SgkFBAcKcSYrY2KcD8lfP7QWMGxPUvqdLyn0TmioR9d3nZUg==",
+        "resolved": "12.2.0",
+        "contentHash": "IlTAKCjIktVrwmnmO3tluWetpuSJjyCybMlfTvxu/CP85hKPvpvAa3SnE4h6rm7Lr2bY1UD6Pargaq9bACLpjA==",
         "dependencies": {
-          "Avalonia": "12.1.5"
+          "Avalonia": "12.2.0"
         }
       },
       "Avalonia.FreeDesktop": {
@@ -612,13 +612,13 @@
     "net10.0-windows10.0.19041": {
       "Avalonia.Headless": {
         "type": "Direct",
-        "requested": "[12.1.5, )",
-        "resolved": "12.1.5",
-        "contentHash": "0s3+IiZ/lP7A2R80OOFc3YiSK3qnWOLO9KVsMBGjLX/kg4JSsU2YJiAMNTZIihDmIOYV0VHECJCzsSNKCTMXww==",
+        "requested": "[12.2.0, )",
+        "resolved": "12.2.0",
+        "contentHash": "U4iPjY6RvonX5t8+u2zMLG91ElgGBlW5DtA23tWmfztDvJtTZuVwBQLkwCSWlNbBitNyUAWGl8vlz7c7iAIm8Q==",
         "dependencies": {
-          "Avalonia": "12.1.5",
-          "Avalonia.Fonts.Inter": "12.1.5",
-          "Avalonia.HarfBuzz": "12.1.5"
+          "Avalonia": "12.2.0",
+          "Avalonia.Fonts.Inter": "12.2.0",
+          "Avalonia.HarfBuzz": "12.2.0"
         }
       },
       "coverlet.collector": {
@@ -697,10 +697,10 @@
       },
       "Avalonia.Fonts.Inter": {
         "type": "Transitive",
-        "resolved": "12.1.5",
-        "contentHash": "SeFNLktbuxrHxUzPjYubzWB1O9HVCNo3IezZZ9SgkFBAcKcSYrY2KcD8lfP7QWMGxPUvqdLyn0TmioR9d3nZUg==",
+        "resolved": "12.2.0",
+        "contentHash": "IlTAKCjIktVrwmnmO3tluWetpuSJjyCybMlfTvxu/CP85hKPvpvAa3SnE4h6rm7Lr2bY1UD6Pargaq9bACLpjA==",
         "dependencies": {
-          "Avalonia": "12.1.5"
+          "Avalonia": "12.2.0"
         }
       },
       "Avalonia.FreeDesktop": {
