@@ -11,7 +11,7 @@ go 1.26.6
 
 toolchain go1.26.11
 
-require github.com/1password/onepassword-sdk-go v0.4.1
+require github.com/1password/onepassword-sdk-go v0.5.0
 
 require github.com/stretchr/testify v1.12.1 // indirect
 
