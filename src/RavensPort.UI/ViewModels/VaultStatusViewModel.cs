@@ -141,7 +141,7 @@ public sealed partial class VaultStatusViewModel : ObservableObject
         {
             // Off the dispatcher: FlushAsync blocks on vault I/O, and running it inline would
             // freeze the window for as long as the password manager took to answer.
-            await Task.Run(() => _syncQueue.FlushAsync(TimeSpan.FromMinutes(2)));
+            await Task.Run(() => _syncQueue.FlushAsync(VaultSyncQueue.UserFlushTimeout));
         }
         finally
         {

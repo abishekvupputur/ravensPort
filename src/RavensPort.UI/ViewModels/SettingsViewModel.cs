@@ -447,7 +447,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         StatusMessage = "Saving to your password manager…";
 
-        var saved = await _syncQueue.FlushAsync(TimeSpan.FromSeconds(30));
+        var saved = await _syncQueue.FlushAsync(VaultSyncQueue.UserFlushTimeout);
 
         if (!saved)
         {
@@ -720,7 +720,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             if (_configStoreCache.HasPendingChanges)
             {
                 StatusMessage = "Saving pending changes before disconnecting…";
-                await _syncQueue.FlushAsync(TimeSpan.FromSeconds(15));
+                await _syncQueue.FlushAsync(VaultSyncQueue.UserFlushTimeout);
             }
 
             DisconnectWarning = _configStoreCache.HasPendingChanges
@@ -801,7 +801,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             if (_configStoreCache.HasPendingChanges)
             {
                 StatusMessage = "Saving pending changes before signing out…";
-                await _syncQueue.FlushAsync(TimeSpan.FromSeconds(15));
+                await _syncQueue.FlushAsync(VaultSyncQueue.UserFlushTimeout);
             }
 
             IsConfirmingSignOut = true;
