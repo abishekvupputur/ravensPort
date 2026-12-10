@@ -48,6 +48,19 @@ public enum VaultSyncState
 public sealed class VaultSyncQueue : BackgroundService
 {
     /// <summary>
+    /// How long a save the user asked for may take: exit, disconnect, sign-out, Save in Settings
+    /// and the banner's "sync now". One value for all of them, because they all end the same way
+    /// when it runs out — the write in flight is cancelled and the changes are reported unsaved.
+    ///
+    /// Two minutes, which the banner already used. The others had 15 to 30 seconds, sized for
+    /// 1Password's SDK. Proton Pass writes go through pass-cli one item at a time, a process and a
+    /// round trip each: the system suite measured 27–40 seconds to write about twenty items, so on
+    /// exit after a large change the old 15 seconds cut the write off and then told the user to
+    /// unlock a vault that was never locked.
+    /// </summary>
+    public static readonly TimeSpan UserFlushTimeout = TimeSpan.FromMinutes(2);
+
+    /// <summary>
     /// How long to wait after a change before writing. Long enough to fold a burst — adding a
     /// route fires several mutations in a row — short enough that a single edit feels immediate.
     /// </summary>

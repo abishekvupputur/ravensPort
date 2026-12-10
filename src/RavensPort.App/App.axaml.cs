@@ -741,7 +741,7 @@ public partial class App : Application
         {
             try
             {
-                await syncQueue.FlushAsync(TimeSpan.FromSeconds(15));
+                await syncQueue.FlushAsync(VaultSyncQueue.UserFlushTimeout);
             }
             catch
             {
@@ -877,12 +877,12 @@ public partial class App : Application
                     // otherwise kill the process mid-write.
                     if (_webApp.Services.GetService<VaultSyncQueue>() is { } syncQueue)
                     {
-                        await syncQueue.FlushAsync(TimeSpan.FromSeconds(20));
+                        await syncQueue.FlushAsync(VaultSyncQueue.UserFlushTimeout);
                     }
 
                     await _webApp.StopAsync(TimeSpan.FromSeconds(5));
                     await _webApp.DisposeAsync();
-                }).Wait(TimeSpan.FromSeconds(35));
+                }).Wait(VaultSyncQueue.UserFlushTimeout + TimeSpan.FromSeconds(15));
             }
             catch
             {
