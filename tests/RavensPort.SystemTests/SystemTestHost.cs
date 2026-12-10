@@ -682,6 +682,8 @@ internal sealed class SystemTestHost : IAsyncDisposable
     /// vault, which looked exactly like "configuration does not survive a restart" and was in fact
     /// this harness being unfaithful to the shutdown it was meant to simulate.
     /// </summary>
+    private static readonly TimeSpan FlushTimeout = TimeSpan.FromMinutes(5);
+
     private async Task FlushVaultAsync()
     {
         if (_proxy.Services.GetService<VaultSyncQueue>() is { } queue)
@@ -689,7 +691,12 @@ internal sealed class SystemTestHost : IAsyncDisposable
             // The app allows 15 seconds and carries on regardless. Longer here, and asserted:
             // a system test that quietly continued past a half-written vault would go on to blame
             // whatever failed next.
-            var flushed = await queue.FlushAsync(TimeSpan.FromSeconds(30));
+            //
+            // Five minutes, not the 30 seconds that did for 1Password. Proton Pass writes go through
+            // pass-cli one item at a time, a process and a round trip each, and stage 2 seeds about
+            // twenty items: the first green run spent 27 seconds of its 30 in this flush, and the
+            // next one ran out still in state=Syncing -- still writing, not refused.
+            var flushed = await queue.FlushAsync(FlushTimeout);
             if (!flushed)
             {
                 // The state, because "false" here has two quite different meanings and the message
@@ -705,12 +712,16 @@ internal sealed class SystemTestHost : IAsyncDisposable
                 // rate-limiting the account's writes, and nothing in the message pointed at the
                 // quota.
                 var pending = Cache.HasPendingChanges;
+                var hint = queue.State == VaultSyncState.Syncing
+                    ? $"Still writing after {FlushTimeout.TotalSeconds:0} seconds: the vault is slow, "
+                      + "not refusing -- count the items being written before suspecting the product."
+                    : "A state of Failed or a refusal within a second or two is usually the password "
+                      + "manager rate-limiting the account's writes rather than anything slow.";
                 throw new InvalidOperationException(
                     $"The vault sync queue would not drain: state={queue.State}, pendingChanges={pending}, "
                     + $"storeIsFromAnotherVault={Cache.IsFromAnotherVault}. "
                     + "Anything asserted after this point would be racing an unfinished write. "
-                    + "A state of Failed or a refusal within a second or two is usually the password "
-                    + "manager rate-limiting the account's writes rather than anything slow.");
+                    + hint);
             }
         }
     }
