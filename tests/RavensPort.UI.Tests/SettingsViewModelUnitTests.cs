@@ -279,6 +279,40 @@ public class SettingsViewModelUnitTests
     }
 
     /// <summary>
+    /// Disconnect and sign-out save what is pending before they ask, so the question is about
+    /// leaving rather than about losing changes. Changed straight before each press: the queue
+    /// waits 400 ms before writing on its own, so the change is still pending when the command
+    /// runs, and it is the command's flush that clears it.
+    /// </summary>
+    [Fact]
+    public async Task DisconnectAndSignOutSavePendingChangesBeforeAsking()
+    {
+        using var fixture = new ViewModelFixture();
+        await fixture.StartSingleUseAsync();
+
+        var settings = fixture.Get<SettingsViewModel>();
+
+        await fixture.Store.MutateAsync(store =>
+            store.Routes.Add(new RouteMapping { PathPrefix = "/disconnect", Key = ProxyKey.Generate() }));
+        Assert.True(fixture.Store.HasPendingChanges);
+
+        await settings.DisconnectCommand.ExecuteAsync(null);
+        Assert.False(fixture.Store.HasPendingChanges);
+        Assert.True(settings.IsConfirmingDisconnect);
+        Assert.Equal("", settings.DisconnectWarning);
+        settings.CancelDisconnectCommand.Execute(null);
+
+        await fixture.Store.MutateAsync(store =>
+            store.Routes.Add(new RouteMapping { PathPrefix = "/sign-out", Key = ProxyKey.Generate() }));
+        Assert.True(fixture.Store.HasPendingChanges);
+
+        await settings.SignOutOfProtonPassCommand.ExecuteAsync(null);
+        Assert.False(fixture.Store.HasPendingChanges);
+        Assert.True(settings.IsConfirmingSignOut);
+        settings.CancelSignOutCommand.Execute(null);
+    }
+
+    /// <summary>
     /// Proton Pass sign-out asks first and can be backed out of. The confirmed half needs a real
     /// Proton Pass session, which a single-use session is not, so it is left to the system suite.
     /// </summary>
