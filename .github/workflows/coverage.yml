@@ -5,7 +5,7 @@ name: Coverage
 #
 # The number worth reading is the union of two runs that cannot share a job. RavensPort.Core.Tests
 # drives Core against an InMemoryVault, needs no secrets, and is safe on any pull request including
-# a fork's. RavensPort.SystemTests drives the same assembly against a real 1Password account, holds
+# a fork's. RavensPort.SystemTests drives the same assembly against a real Proton Pass vault, holds
 # a bearer token, and is serialised repository-wide because it erases the vault it opens. Those
 # constraints are why they are separate workflows -- see the header of system-approval.yml -- and
 # folding them together to make one percentage would trade a real safety property for a reporting

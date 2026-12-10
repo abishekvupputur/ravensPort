@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 namespace RavensPort.SystemTests;
 
 /// <summary>
-/// One ordered pass over the product, against a real 1Password vault, from an empty vault to mTLS
+/// One ordered pass over the product, against a real Proton Pass vault, from an empty vault to mTLS
 /// and the refusals that prove it.
 ///
 /// Eleven stages, each its own test, run in the order they are numbered. This was a single method
@@ -32,11 +32,11 @@ namespace RavensPort.SystemTests;
 ///
 /// The credential matrix and the mTLS refusals overlap MultiCredentialForwardingTests and
 /// McpFunnelMtlsTests deliberately. Those prove the transform and the listener are right; this
-/// proves they are still right when every record came out of a real 1Password vault and survived a
+/// proves they are still right when every record came out of a real Proton Pass vault and survived a
 /// restart, which is the one thing no other suite can show.
 ///
 /// What this does not cover, said plainly: the installer and the GUI. Both are unreachable
-/// unattended -- see SystemTestHost for why a service-account token cannot be handed to an installed
+/// unattended -- see SystemTestHost for why an access token cannot be handed to an installed
 /// RavensPort.exe without a human.
 /// </summary>
 [TestCaseOrderer("RavensPort.SystemTests.StageOrderer", "RavensPort.SystemTests")]
@@ -59,8 +59,8 @@ public sealed class SystemApprovalTests(ApprovalRun run, ITestOutputHelper outpu
     /// The account chooser picks whichever configured account has gone longest without a write, so
     /// which one ran is a fact about the run rather than about the product -- and on a green run
     /// nothing kept it. Working out why a later run had been rate-limited then meant inferring the
-    /// choice from item timestamps in the 1Password UI, on a suite whose whole ceiling is that
-    /// quota. The answer should be in the log of the run that made the choice.
+    /// choice from item timestamps in the Proton Pass UI, on a suite whose ceiling may well be
+    /// that quota. The answer should be in the log of the run that made the choice.
     ///
     /// Console output is not captured by xUnit, so it reaches `dotnet test` whether the test passed
     /// or failed. Safe here because the stages are ordered and share one collection, so there is
@@ -94,14 +94,14 @@ public sealed class SystemApprovalTests(ApprovalRun run, ITestOutputHelper outpu
 
     // ---- 1. an empty vault ---------------------------------------------------------------------
 
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage01_TheVaultStartsEmpty() => StageAsync(nameof(Stage01_TheVaultStartsEmpty), async () =>
     {
         var accounts = SystemTestEnvironment.Accounts;
 
         // Whichever vault has gone longest without being written. With one account this is a no-op;
         // with two it halves the write rate each account sees, which is what keeps consecutive runs
-        // off 1Password's per-account limit.
+        // off the password manager's per-account limit.
         Say($"choosing between {accounts.Count} configured account(s)");
         run.Account = await SystemTestHost.ChooseLeastRecentlyUsedAsync(accounts, Say);
         Say($"using {run.Account.Label}, vault '{run.Account.VaultName}'");
@@ -112,16 +112,16 @@ public sealed class SystemApprovalTests(ApprovalRun run, ITestOutputHelper outpu
         //
         // This sweep is also the only one. The run used to empty the vault again at the end, which
         // wrote a cleared store and then deleted every item a second time -- work this opening sweep
-        // does anyway. A service account gets 100 writes an hour and a full pass spends a good share
-        // of them, so the cleanup nobody is waiting on is the one to drop.
+        // does anyway. Writes are the rate-limited resource -- 1Password allowed a hundred an hour, and
+        // Proton publishes no figure -- so the cleanup nobody is waiting on is the one to drop.
         run.Host = await SystemTestHost.StartAsync(run.Account, purgeBeforeLoading: true);
 
         // Nothing swept or cleared here, and both omissions are deliberate.
         //
         // A second PurgeVaultAsync would re-list the vault to delete the nothing the first sweep
         // left. A ClearStoreAsync would then mutate an already-empty store, and a mutation is a
-        // write whether or not it changes anything -- so it spent one of the hundred writes an hour
-        // this account gets to assert something the sweep had already made true.
+        // write whether or not it changes anything -- so it spent a rate-limited write to assert
+        // something the sweep had already made true.
         //
         // What makes the store empty is the sweep, which deletes every item and then rewrites the
         // note to index nothing. The load that follows has no ids to chase, so the assertions below
@@ -138,7 +138,7 @@ public sealed class SystemApprovalTests(ApprovalRun run, ITestOutputHelper outpu
 
     // ---- 2. seeding, including a real OAuth2 grant ----------------------------------------------
 
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage02_CredentialsRoutesAndFunnelsAreSeeded() =>
         StageAsync(nameof(Stage02_CredentialsRoutesAndFunnelsAreSeeded), async () =>
     {
@@ -282,24 +282,24 @@ public sealed class SystemApprovalTests(ApprovalRun run, ITestOutputHelper outpu
 
     // ---- 3-5. everything works over plain HTTP --------------------------------------------------
 
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage03_EveryCredentialPlacementReachesTheUpstream() =>
         StageAsync(nameof(Stage03_EveryCredentialPlacementReachesTheUpstream),
             () => AssertCredentialMatrixAsync(run.RequireHost()));
 
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage04_BothFunnelsAnswerOnBothProtocolRevisions() =>
         StageAsync(nameof(Stage04_BothFunnelsAnswerOnBothProtocolRevisions),
             () => AssertFunnelsWorkAsync(run.RequireHost()));
 
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage05_TheIssuedOAuthTokenReachesTheMcpServer() =>
         StageAsync(nameof(Stage05_TheIssuedOAuthTokenReachesTheMcpServer),
             () => AssertOAuthTokenReachesTheMcpServerAsync(run.RequireHost()));
 
     // ---- 6. mTLS on, certificate exported -------------------------------------------------------
 
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage06_MtlsIsEnabledAndTheCertificateExported() =>
         StageAsync(nameof(Stage06_MtlsIsEnabledAndTheCertificateExported), async () =>
     {
@@ -323,7 +323,7 @@ public sealed class SystemApprovalTests(ApprovalRun run, ITestOutputHelper outpu
 
     // ---- 7. the restart -------------------------------------------------------------------------
 
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage07_TheConfigurationSurvivesARestart() =>
         StageAsync(nameof(Stage07_TheConfigurationSurvivesARestart), async () =>
     {
@@ -334,7 +334,7 @@ public sealed class SystemApprovalTests(ApprovalRun run, ITestOutputHelper outpu
         Assert.True(host.IsMtls);
         Assert.StartsWith("https://", host.BaseUrl, StringComparison.Ordinal);
 
-        // Nothing was carried over in memory, so all of this came back out of 1Password.
+        // Nothing was carried over in memory, so all of this came back out of Proton Pass.
         var reloaded = host.Cache.Current;
         Assert.Equal(8, reloaded.Routes.Count);
         Assert.Equal(3, reloaded.McpFunnels.Count);
@@ -354,28 +354,28 @@ public sealed class SystemApprovalTests(ApprovalRun run, ITestOutputHelper outpu
 
     // ---- 8-10. the same checks again, now over mTLS ---------------------------------------------
 
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage08_EveryCredentialPlacementStillArrivesOverMtls() =>
         StageAsync(nameof(Stage08_EveryCredentialPlacementStillArrivesOverMtls),
             () => AssertCredentialMatrixAsync(run.RequireHost()));
 
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage09_BothFunnelsStillAnswerOverMtls() =>
         StageAsync(nameof(Stage09_BothFunnelsStillAnswerOverMtls),
             () => AssertFunnelsWorkAsync(run.RequireHost()));
 
     /// <summary>
     /// The same check as stage 5, but this host never performed the exchange -- the token came back
-    /// out of 1Password. That is the half a token acquisition on its own can never show.
+    /// out of Proton Pass. That is the half a token acquisition on its own can never show.
     /// </summary>
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage10_TheRestoredOAuthTokenStillReachesTheMcpServer() =>
         StageAsync(nameof(Stage10_TheRestoredOAuthTokenStillReachesTheMcpServer),
             () => AssertOAuthTokenReachesTheMcpServerAsync(run.RequireHost()));
 
     // ---- 11. and the listener refuses the wrong caller ------------------------------------------
 
-    [RequiresServiceAccountFact]
+    [RequiresAccessTokenFact]
     public Task Stage11_TheListenerRefusesTheWrongCaller() =>
         StageAsync(nameof(Stage11_TheListenerRefusesTheWrongCaller), () =>
         {

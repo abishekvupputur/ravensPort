@@ -7,8 +7,9 @@ namespace RavensPort.SystemTests;
 /// should not.
 ///
 /// The token is read from the environment and never from a file, an argument, or a constant: it is
-/// a bearer credential for a whole 1Password account, and the two places it must not end up are the
-/// repository and a shell history. CI holds it as a secret; a developer exports it for one run.
+/// a bearer credential for every Proton Pass vault it has been granted, and the two places it must
+/// not end up are the repository and a shell history. CI holds it as a secret; a developer exports
+/// it for one run.
 ///
 /// <see cref="Acknowledgement"/> exists because the danger here is not the token, it is the vault.
 /// This suite deletes every RavensPort item it finds before it starts, because "the vault is empty
@@ -18,7 +19,16 @@ namespace RavensPort.SystemTests;
 /// </summary>
 internal static class SystemTestEnvironment
 {
-    public const string TokenVariable = "OP_SERVICE_ACCOUNT_TOKEN";
+    /// <summary>
+    /// A Proton Pass personal access token (<c>pst_…::…</c>), granted the editor role on the test
+    /// vault and nothing else.
+    ///
+    /// Not <c>PROTON_PASS_PERSONAL_ACCESS_TOKEN</c>, the name pass-cli itself reads: every pass-cli
+    /// child inherits this process's environment, and a token sitting there would sign in every
+    /// command on its own and bypass the session this suite is meant to exercise. The suite hands it
+    /// to exactly one process, the <c>login</c>, under pass-cli's name.
+    /// </summary>
+    public const string TokenVariable = "RAVENSPORT_SYSTEM_TEST_PASS_TOKEN";
 
     /// <summary>
     /// Must be set to exactly <c>i-understand-this-erases-the-ravensport-vault</c>. Deliberately
@@ -71,17 +81,18 @@ internal static class SystemTestEnvironment
     }
 
     /// <summary>
-    /// One service account and the vault it reaches. More than one may be configured.
+    /// One personal access token and the vault it reaches. More than one may be configured.
     /// </summary>
-    public sealed record Account(string Token, string VaultName, string Label);
+    public sealed record Account(string Token, string VaultName, string Label, int Index);
 
     /// <summary>
     /// Every account configured, in the order they are numbered.
     ///
     /// The unsuffixed pair is the first; <c>_2</c>, <c>_3</c> and so on follow. Spreading runs over
-    /// more than one exists for a single reason: 1Password rate-limits vault writes per account,
+    /// more than one exists for a single reason: password managers rate-limit writes per account,
     /// and a pass of this suite spends a couple of dozen, so consecutive runs against one account
-    /// run out. Two accounts halve the rate any one of them sees.
+    /// can run out. Two accounts halve the rate any one of them sees. Proton does not publish its
+    /// limits, so whether one is enough is something the CI log will show.
     /// </summary>
     public static IReadOnlyList<Account> Accounts
     {
@@ -95,14 +106,15 @@ internal static class SystemTestEnvironment
                 var token = Get(TokenVariable + suffix);
 
                 // Numbering has to be contiguous. Stopping at the first gap is what keeps a typo in
-                // OP_SERVICE_ACCOUNT_TOKEN_3 from silently meaning "there is no third account".
+                // RAVENSPORT_SYSTEM_TEST_PASS_TOKEN_3 from silently meaning "there is no third account".
                 if (string.IsNullOrWhiteSpace(token)) break;
 
                 var vault = Get(VaultNameVariable + suffix);
                 accounts.Add(new Account(
                     token,
                     string.IsNullOrWhiteSpace(vault) ? VaultConstants.VaultName : vault,
-                    $"account {index}"));
+                    $"account {index}",
+                    index));
             }
 
             return accounts;
@@ -124,10 +136,9 @@ internal static class SystemTestEnvironment
     {
         if (string.IsNullOrWhiteSpace(Token))
         {
-            return $"{TokenVariable} is not set. This suite needs a 1Password service-account token "
-                   + "for an account whose only vault is a throwaway one named 'RavensPort' -- the "
-                   + "vault name is a constant in the product (VaultConstants.VaultName), so the "
-                   + "token is what decides which account is touched.";
+            return $"{TokenVariable} is not set. This suite needs a Proton Pass personal access token "
+                   + "granted the editor role on a throwaway vault and on nothing else -- the token's "
+                   + "grants are what decide which vault is touched.";
         }
 
         if (!string.Equals(Acknowledgement, AcknowledgementValue, StringComparison.Ordinal))
@@ -150,9 +161,9 @@ internal static class SystemTestEnvironment
 /// The reason is set in the constructor, which xUnit reads at discovery, so an unconfigured machine
 /// reports these as skipped with the explanation attached instead of erroring on a missing token.
 /// </summary>
-internal sealed class RequiresServiceAccountFactAttribute : FactAttribute
+internal sealed class RequiresAccessTokenFactAttribute : FactAttribute
 {
-    public RequiresServiceAccountFactAttribute()
+    public RequiresAccessTokenFactAttribute()
     {
         if (SystemTestEnvironment.WhyUnavailable() is { } reason)
         {

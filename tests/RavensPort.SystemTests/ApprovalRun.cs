@@ -134,6 +134,6 @@ public sealed class ApprovalRun : IAsyncLifetime
     // ClearStoreAsync used to live here, emptying the store in memory at the top of stage 1. It was
     // removed rather than left unused: the opening sweep now rewrites the note to index nothing, so
     // the store loads empty on its own, and calling this afterwards spent a vault write restating
-    // that. This suite's ceiling is 1Password's hundred writes an hour, so a write that asserts
-    // something already true is one the next run does not get to make.
+    // that. Vault writes are rate-limited, so a write that asserts something already true is one
+    // the next run does not get to make.
 }

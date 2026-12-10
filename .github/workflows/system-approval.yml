@@ -1,10 +1,10 @@
 name: System Approval
 
-# The one suite that touches a real 1Password vault.
+# The one suite that touches a real Proton Pass vault.
 #
 # Everything in pr.yml runs against an InMemoryVault and is free of side effects, which is why it
 # can run on every push with nothing to coordinate. This cannot: it opens an actual vault with a
-# service-account token and erases every RavensPort item it finds, because "the vault is empty at
+# personal access token and erases every RavensPort item it finds, because "the vault is empty at
 # startup" is the first thing it asserts. Three consequences shape this file.
 #
 #   It is its own workflow, not a step in pr.yml. The job below needs a concurrency group and a
@@ -15,12 +15,13 @@ name: System Approval
 #   failures that belong to neither of them. One run at a time, repository-wide.
 #
 #   It degrades to skipped rather than failing when the secret is absent. Pull requests from forks
-#   get no secrets, so the token is empty, so RequiresServiceAccountFact skips and the job passes
+#   get no secrets, so the token is empty, so RequiresAccessTokenFact skips and the job passes
 #   green having proved nothing. That is the correct outcome for a fork: the alternative is a red
 #   check on every outside contribution for a credential they were never going to have.
 #
-# The vault the token reaches must be a throwaway. VaultConstants.VaultName is the constant
-# "RavensPort", so the token is what decides which account is touched -- there is no setting for it.
+# The vault the token reaches must be a throwaway. A personal access token reaches only the vaults it
+# has been granted, so grant it the editor role on one test vault and nothing else: the grants are
+# what decide which vault is touched -- there is no setting for it.
 # See tests/RavensPort.SystemTests/README.md.
 #
 # No schedule, unlike every scanner in this directory, and the difference is the point. Those run
@@ -64,26 +65,32 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: src/OnePasswordNative/go.mod
-          # Off for the reason installer-scan.yml gives: a cache entry that changed what got built
-          # would have this pass against something other than what ships.
-          cache: false
-
       - name: Restore
         run: dotnet restore tests/RavensPort.SystemTests/RavensPort.SystemTests.csproj
 
-      # The 1Password SDK is a Go c-shared library, not a NuGet package, so nothing restores it.
-      # Without it the suite fails at the first vault call with "Unable to load DLL
-      # 'onepassword.dll'", which reads like a bad token and is not one -- this is the only test in
-      # the repository that reaches the native client at all, so it is the only one that needs this.
-      - name: Build Go DLL
+      # pass-cli, pinned and hash-checked, from the same manifest Proton's install.ps1 reads
+      # (https://proton.me/download/pass-cli/versions.json). Not that script: it installs whatever
+      # is current, so a Proton release could change what this suite runs against without a commit
+      # here. Bump the version and hash together.
+      #
+      # Unpacked to %LOCALAPPDATA%\Programs\ProtonPass, where Proton's own installer puts it and
+      # VaultProbe looks first, and deliberately not named in RAVENSPORT_PASSCLI_PATH: that override
+      # skips the Authenticode check, and this suite should run the binary the way the app does,
+      # signature check included.
+      - name: Install pass-cli
         shell: pwsh
+        env:
+          PASS_CLI_VERSION: "2.8.1"
+          PASS_CLI_SHA256: "69887d1338788cfa522381b31d0770e57d96dcbe541eaa61c3831914ed2fbd67"
         run: |
-          cd src/OnePasswordNative
-          $env:CGO_ENABLED = "1"
-          go build -buildmode=c-shared -o onepassword.dll main.go
+          $zip = Join-Path $env:RUNNER_TEMP "pass-cli.zip"
+          Invoke-WebRequest -UseBasicParsing -OutFile $zip `
+            "https://proton.me/download/pass-cli/$env:PASS_CLI_VERSION/pass-cli-windows-x86_64.zip"
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($actual -ne $env:PASS_CLI_SHA256) { throw "pass-cli.zip hash $actual, expected $env:PASS_CLI_SHA256" }
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\ProtonPass"
+          Expand-Archive $zip $dir -Force
+          & (Join-Path $dir "pass-cli.exe") --version
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       # Whether the suite is about to run for real, decided before it runs and recorded as an
@@ -103,16 +110,16 @@ jobs:
         id: gate
         shell: pwsh
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          RAVENSPORT_SYSTEM_TEST_PASS_TOKEN: ${{ secrets.RAVENSPORT_SYSTEM_TEST_PASS_TOKEN }}
           RAVENSPORT_SYSTEM_TEST_ACK: ${{ secrets.RAVENSPORT_SYSTEM_TEST_ACK }}
         run: |
-          $ready = -not ([string]::IsNullOrWhiteSpace($env:OP_SERVICE_ACCOUNT_TOKEN) -or
+          $ready = -not ([string]::IsNullOrWhiteSpace($env:RAVENSPORT_SYSTEM_TEST_PASS_TOKEN) -or
                          [string]::IsNullOrWhiteSpace($env:RAVENSPORT_SYSTEM_TEST_ACK))
           "ready=$($ready.ToString().ToLowerInvariant())" | Out-File $env:GITHUB_OUTPUT -Append
           Write-Host "System suite will run: $ready"
 
       # Named rather than inherited from the job, so the token is on exactly one step. It is a
-      # bearer credential for a whole 1Password account: the fewer steps that can see it, the fewer
+      # bearer credential for every vault it has been granted: the fewer steps that can see it, the fewer
       # places it can be printed from.
       #
       # The acknowledgement is a repository secret rather than a literal here for one reason -- it
@@ -120,7 +127,7 @@ jobs:
       # the token is. Clearing it turns this workflow into a skip without touching the file.
       - name: Run the system approval suite
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          RAVENSPORT_SYSTEM_TEST_PASS_TOKEN: ${{ secrets.RAVENSPORT_SYSTEM_TEST_PASS_TOKEN }}
           RAVENSPORT_SYSTEM_TEST_ACK: ${{ secrets.RAVENSPORT_SYSTEM_TEST_ACK }}
 
           # A vault name and a mock endpoint: neither is sensitive, so both belong in Variables
@@ -134,14 +141,14 @@ jobs:
           RAVENSPORT_SYSTEM_TEST_VAULT: >-
             ${{ vars.RAVENSPORT_SYSTEM_TEST_VAULT || secrets.RAVENSPORT_SYSTEM_TEST_VAULT }}
 
-          # A second service account, on its own vault, and optional. 1Password rate-limits vault
-          # writes per account and a pass spends a couple of dozen, so consecutive runs against one
-          # account run it out. With two, the suite picks whichever vault has gone longest without
+          # A second personal access token, on its own vault, and optional. Proton publishes no
+          # rate limits, but a pass spends a couple of dozen vault writes, so if consecutive runs
+          # against one account are throttled, a second spreads them. With two, the suite picks whichever vault has gone longest without
           # being written, which halves the rate either account sees. Leave both blank for one.
           #
           # Numbering must be contiguous: the suite stops at the first missing token, so a typo in
           # the second would silently mean "there is no second account" rather than failing.
-          OP_SERVICE_ACCOUNT_TOKEN_2: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN_2 }}
+          RAVENSPORT_SYSTEM_TEST_PASS_TOKEN_2: ${{ secrets.RAVENSPORT_SYSTEM_TEST_PASS_TOKEN_2 }}
           RAVENSPORT_SYSTEM_TEST_VAULT_2: >-
             ${{ vars.RAVENSPORT_SYSTEM_TEST_VAULT_2 || secrets.RAVENSPORT_SYSTEM_TEST_VAULT_2 }}
           RAVENSPORT_SYSTEM_TEST_OAUTH_TOKEN_ENDPOINT: >-
@@ -152,7 +159,7 @@ jobs:
         #
         # -f, and it is load-bearing rather than tidiness. The project names both frameworks so that
         # a locked restore succeeds on the Linux job too, and `dotnet test` without a framework runs
-        # every one of them — which for this suite means opening the same real 1Password vault twice
+        # every one of them — which for this suite means opening the same real vault twice
         # in one job. The two runs raced, the first wiped what the second had seeded, and the whole
         # thing failed on stage 1 before passing on the retry. It is serialised repository-wide for
         # exactly this reason; the serialisation cannot see two runs inside one invocation.

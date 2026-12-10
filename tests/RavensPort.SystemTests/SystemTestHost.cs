@@ -23,20 +23,19 @@ namespace RavensPort.SystemTests;
 /// The same shape as Core.Tests' FunnelTestHost -- guard, funnel gate, funnel endpoints, YARP, in
 /// that order, because the order is load-bearing -- with one deliberate difference: it does not
 /// replace <see cref="IConfigVault"/>. Configuration is read from and written to an actual
-/// 1Password vault through the service-account path, which is the half of the product no other test
-/// exercises.
+/// Proton Pass vault through the app's own pass-cli session, which is the half of the product no
+/// other test exercises.
 ///
 /// **Why not the installed EXE.** The obvious reading of "system test" is to install RavensPort and
-/// drive it, and that cannot be automated -- by design, not by omission. OnePasswordSession refuses
-/// to persist a service-account token ("an install that starts at login serves nothing until
-/// someone types the token in"), and the one place a token can be kept, HelloKeyProtector, needs a
-/// Windows Hello gesture to give it back and "cannot do so quietly". So an unattended RavensPort.exe
-/// has no vault and serves nothing. Hosting the same pipeline here keeps every part of the product
-/// under test except the installer and the GUI, and needs no human at the keyboard.
+/// drive it, and that cannot be automated -- by design, not by omission. The app keeps its Proton
+/// Pass session key only under HelloKeyProtector, which needs a Windows Hello gesture to give it
+/// back and "cannot do so quietly", and it signs in only through the browser. So an unattended
+/// RavensPort.exe has no vault and serves nothing. Hosting the same pipeline here keeps every part
+/// of the product under test except the installer and the GUI, and needs no human at the keyboard.
 ///
 /// **Restart is real.** <see cref="RestartAsync"/> disposes the host and builds a new one that reads
 /// the same vault from scratch. Nothing is carried over in memory, so anything the second host knows
-/// came back out of 1Password -- which is exactly what the restart step is meant to prove.
+/// came back out of Proton Pass -- which is exactly what the restart step is meant to prove.
 /// </summary>
 internal sealed class SystemTestHost : IAsyncDisposable
 {
@@ -62,7 +61,7 @@ internal sealed class SystemTestHost : IAsyncDisposable
     /// <summary>
     /// How many items the sweep before the load deleted. Reported by stage 1 rather than recounted
     /// there: a second sweep would re-list the vault to find the nothing the first one left, and
-    /// this suite's ceiling is 1Password's write quota, so the work not done is the point.
+    /// vault writes are rate-limited, so the work not done is the point.
     /// </summary>
     public int PurgedAtStartup { get; private init; }
 
@@ -92,18 +91,19 @@ internal sealed class SystemTestHost : IAsyncDisposable
     ///
     /// The order matters and the wrong one is not merely inelegant. Loading maps every item in the
     /// vault, so a single unreadable one -- archived, or left in a half-deleted state by a purge
-    /// that hit 1Password's write rate limit -- fails the load and the host never starts, which
+    /// that hit the write rate limit -- fails the load and the host never starts, which
     /// puts the vault beyond the reach of the very sweep meant to clean it. Purging first breaks
     /// that: nothing has been read yet, so nothing can refuse to be read.
     /// </param>
     /// <summary>
     /// The configured account whose vault was written to longest ago, and how each was judged.
     ///
-    /// The point is spreading writes. 1Password rate-limits them per account and a pass of this
-    /// suite spends a couple of dozen, so running twice against one account runs it out -- which is
-    /// exactly what happened while this suite was being written. Alternating blindly would be
-    /// simpler and wrong: CI runners keep no state between runs, so there is nowhere to remember
-    /// whose turn it is. The vault itself remembers, in the timestamps of the items already in it.
+    /// The point is spreading writes. Password managers rate-limit them per account and a pass of
+    /// this suite spends a couple of dozen, so running twice against one account can run it out --
+    /// which is exactly what happened with 1Password while this suite was being written.
+    /// Alternating blindly would be simpler and wrong: CI runners keep no state between runs, so
+    /// there is nowhere to remember whose turn it is. The vault itself remembers, in the timestamps
+    /// of the items already in it.
     ///
     /// Judged on the newest item in each vault, which is when that vault was last written. Reads
     /// only -- listing costs no write quota, so choosing cannot itself consume the thing it is
@@ -160,7 +160,7 @@ internal sealed class SystemTestHost : IAsyncDisposable
             else if (seenVaults.TryGetValue(resolved, out var already))
             {
                 log($"  WARNING: {account.Label} and {already} resolve to the SAME vault. Grant each "
-                    + "service account its own, or this cannot spread anything.");
+                    + "personal access token its own vault, or this cannot spread anything.");
             }
             else
             {
@@ -178,8 +178,8 @@ internal sealed class SystemTestHost : IAsyncDisposable
         // Every account's own reason, rather than one sentence guessing at all of them.
         //
         // This used to say "check the tokens", which is the wrong advice for the failure it
-        // actually reports most often. A service account that has been run three times in half an
-        // hour is rate-limited, not misconfigured: 1Password refuses the vault listing, the gate
+        // actually reports most often. An account that has been run three times in half an hour is
+        // rate-limited, not misconfigured: the manager refuses the vault listing, the gate
         // cannot resolve a backend, and the status is NotSignedIn -- indistinguishable from a bad
         // token unless the detail comes with it, which is why it now does.
         //
@@ -187,22 +187,27 @@ internal sealed class SystemTestHost : IAsyncDisposable
         // configuration" are different instructions and a run that gives the second when it means
         // the first costs somebody an afternoon.
         var reasons = string.Join("; ", unreachable);
-        var throttled = unreachable.Count > 0
-                        && unreachable.All(r => r.Contains("rate", StringComparison.OrdinalIgnoreCase)
-                                                || r.Contains("429", StringComparison.Ordinal)
-                                                || r.Contains("too many", StringComparison.OrdinalIgnoreCase));
+        var throttled = unreachable.Count > 0 && unreachable.All(IsRateLimited);
 
         throw new InvalidOperationException(
             throttled
-                ? "Every configured account is being rate-limited by 1Password, so none of them "
+                ? "Every configured account is being rate-limited by Proton Pass, so none of them "
                   + "could be reached. This is a quota, not a misconfiguration: a pass of this suite "
-                  + "spends a couple of dozen vault writes and the limit is per account per hour, so "
-                  + "runs in quick succession run out. Wait for it to reset rather than changing "
-                  + $"anything. Reasons: {reasons}"
-                : "None of the configured accounts could be reached. Check the tokens, and that each "
-                  + "reaches a vault named by its RAVENSPORT_SYSTEM_TEST_VAULT entry. Reasons: "
-                  + reasons);
+                  + "spends a couple of dozen vault writes, so runs in quick succession can run out. "
+                  + $"Wait for it to reset rather than changing anything. Reasons: {reasons}"
+                : "None of the configured accounts could be reached. Check the tokens (they expire), "
+                  + "and that each is granted the editor role on a vault named by its "
+                  + $"RAVENSPORT_SYSTEM_TEST_VAULT entry. Reasons: {reasons}");
     }
+
+    /// <summary>
+    /// Whether a failure reads as throttling rather than a fault. Both managers' wordings: 1Password
+    /// says "rate limit"; pass-cli surfaces the API's HTTP 429 or "too many requests".
+    /// </summary>
+    private static bool IsRateLimited(string message) =>
+        message.Contains("rate limit", StringComparison.OrdinalIgnoreCase)
+        || message.Contains("429", StringComparison.Ordinal)
+        || message.Contains("too many", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// When this account's vault was last written, from the newest item in it, or
@@ -219,18 +224,14 @@ internal sealed class SystemTestHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.Services.AddRavensPort();
 
+        UseOwnPassSession(builder.Services, account);
+
         await using var probe = builder.Build();
 
-        // Without this the probe reads the wrong vault, and silently. NativeCliRunner guards
-        // initialisation with a *static* flag, so the first token to reach the SDK in this process
-        // is the only one that ever does: every later Unlock is accepted, every later
-        // EnsureInitialized returns early, and the SDK keeps answering as whoever went first. Two
-        // accounts then report the same vault, which is exactly what it looked like.
-        NativeCliRunner.ResetInitialization();
-        probe.Services.GetRequiredService<OnePasswordSession>().Unlock(account.Token);
+        await SignInAsync(account, probe.Services);
 
         var gate = probe.Services.GetRequiredService<VaultGateService>();
-        var status = await gate.ConnectAsync(VaultBackendKind.OnePassword);
+        var status = await gate.ConnectAsync(VaultBackendKind.ProtonPass);
 
         // Deliberately no adoption here, unlike the real host. Adoption writes the Config stamp,
         // and a probe that writes is not a probe: it spends the quota it exists to conserve, and it
@@ -239,18 +240,18 @@ internal sealed class SystemTestHost : IAsyncDisposable
         // the answer. Nothing has ever been written there, so it is first in line, and the host that
         // is actually chosen does the adopting.
         if (!status.IsReady &&
-            status.For(VaultBackendKind.OnePassword)?.Availability is VaultAvailability.VaultMissing)
+            status.For(VaultBackendKind.ProtonPass)?.Availability is VaultAvailability.VaultMissing)
         {
             return (DateTimeOffset.MinValue, "unadopted");
         }
 
         if (!status.IsReady)
         {
-            var detail = status.For(VaultBackendKind.OnePassword);
+            var detail = status.For(VaultBackendKind.ProtonPass);
 
             // Detail carried through, and it is the whole point of this message. The availability
             // is a category and the detail is the reason, and here the two disagree in a way that
-            // sends a reader somewhere useless: 1Password answers a throttled `vault list` with an
+            // sends a reader somewhere useless: a manager answers a throttled `vault list` with an
             // error like any other, the probe cannot sign in, and the status comes back
             // NotSignedIn -- which reads as a bad token, and the message this used to raise then
             // told people to go and check the tokens.
@@ -279,11 +280,79 @@ internal sealed class SystemTestHost : IAsyncDisposable
         // because the provider finds its vault by the Config stamp rather than by name, so two
         // accounts can be configured with different names and still resolve to the same vault --
         // which looks exactly like a broken comparison and is not one.
-        var resolved = status.For(VaultBackendKind.OnePassword) is { } s
+        var resolved = status.For(VaultBackendKind.ProtonPass) is { } s
             ? $"{s.VaultName ?? "?"} [{s.VaultId ?? "?"}]"
             : "?";
 
         return (written.Count == 0 ? DateTimeOffset.MinValue : written.Max()!.Value, resolved);
+    }
+
+    /// <summary>
+    /// The session key for each account, once it has been signed in. Per process: the session
+    /// directories are temporary and so are these, and a PAT session lasts two hours, which is
+    /// longer than a run.
+    /// </summary>
+    private static readonly Dictionary<string, string> SessionKeys = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A pass-cli session directory of this suite's own, one per account, in place of the app's.
+    ///
+    /// The app's default is %LocalAppData%\RavensPort\pass-session -- on a developer's machine,
+    /// their real sign-in. A suite that wiped and re-signed that would sign them out of their own
+    /// vault, so it never touches it. One per account because a session belongs to one sign-in, and
+    /// switching accounts in one directory would mean a logout and login on every probe.
+    /// </summary>
+    private static void UseOwnPassSession(
+        IServiceCollection services, SystemTestEnvironment.Account account) =>
+        services.AddSingleton(sp => new ProtonPassSession(
+            sp.GetRequiredService<ActivityLog>(),
+            Path.Combine(
+                Path.GetTempPath(), "RavensPort.SystemTests", $"pass-session-{account.Index}")));
+
+    /// <summary>
+    /// Signs this account's session in with its personal access token the first time it is asked
+    /// for, and unlocks it with the same key every time after.
+    ///
+    /// <c>pass-cli login</c> with <c>PROTON_PASS_PERSONAL_ACCESS_TOKEN</c> set needs no browser.
+    /// The token goes in the environment of that one child process, never in its arguments, and
+    /// the session it writes is encrypted under a key generated here -- the same env key provider
+    /// the app uses -- so the provider then runs exactly as it does after a browser sign-in.
+    /// </summary>
+    private static async Task SignInAsync(
+        SystemTestEnvironment.Account account, IServiceProvider services)
+    {
+        var session = services.GetRequiredService<ProtonPassSession>();
+
+        if (SessionKeys.TryGetValue(account.Label, out var key))
+        {
+            session.Unlock(key);
+            return;
+        }
+
+        // Whatever a previous run left: an expired session, or a half-written one from a login
+        // that failed. Either would answer the login below with an error about itself.
+        session.Wipe();
+        key = ProtonPassSession.GenerateKey();
+        session.Unlock(key);
+
+        var env = new Dictionary<string, string>(session.BuildEnvironment())
+        {
+            ["PROTON_PASS_PERSONAL_ACCESS_TOKEN"] = account.Token,
+        };
+
+        var result = await services.GetRequiredService<ICliRunner>().RunAsync(
+            ProtonPassAuthenticator.RequireInstalledCli(), ["login"], env: env,
+            timeout: TimeSpan.FromMinutes(1));
+
+        if (!result.Succeeded)
+        {
+            session.Wipe();
+            throw new InvalidOperationException(
+                $"pass-cli login with {account.Label}'s personal access token failed "
+                + $"(exit {result.ExitCode}): {result.FirstErrorLine()}");
+        }
+
+        SessionKeys[account.Label] = key;
     }
 
     public static Task<SystemTestHost> StartAsync(
@@ -299,7 +368,7 @@ internal sealed class SystemTestHost : IAsyncDisposable
         builder.Services.AddRavensPort();
 
         // IConfigVault is deliberately left alone. This is the one host in the repository that
-        // talks to a real 1Password vault.
+        // talks to a real Proton Pass vault.
 
         builder.WebHost.ConfigureKestrel(options => options.ConfigureHttpsDefaults(https =>
         {
@@ -313,35 +382,36 @@ internal sealed class SystemTestHost : IAsyncDisposable
                 string.Equals(clientCert.Thumbprint, certificate.Thumbprint, StringComparison.OrdinalIgnoreCase);
         }));
 
+        UseOwnPassSession(builder.Services, account);
+
         var proxy = builder.Build();
 
-        // The service-account path in full: the token goes into the session, and the gate connects
-        // the 1Password backend with it. No desktop app, no integration channel, no Hello -- which
-        // is what makes this runnable unattended at all.
-        // As in the probe: the static initialisation guard has to be cleared, or this host talks
-        // to whichever account happened to initialise the SDK first.
-        NativeCliRunner.ResetInitialization();
-        proxy.Services.GetRequiredService<OnePasswordSession>().Unlock(account.Token);
+        // The app's own session path in full: a session directory and key of RavensPort's, signed in
+        // once, and the gate connecting the Proton Pass backend through it. The only difference from
+        // the app is how the session was signed in -- a personal access token instead of the browser
+        // -- which is what makes this runnable unattended at all. No Hello either: the key is held
+        // in memory for the run instead of being sealed under a gesture nobody is there to make.
+        await SignInAsync(account, proxy.Services);
         var status = await proxy.Services.GetRequiredService<VaultGateService>()
-            .ConnectAsync(VaultBackendKind.OnePassword);
+            .ConnectAsync(VaultBackendKind.ProtonPass);
 
         // A vault that has lost its stamp -- cleared by hand, or by an older version of the purge
         // here that deleted the Config item -- is present but unrecognised. Adoption is what puts
         // the stamp back, and it accepts an empty vault for exactly this case. Tried once, and only
         // for that one availability.
         if (!status.IsReady &&
-            status.For(VaultBackendKind.OnePassword)?.Availability is VaultAvailability.VaultMissing)
+            status.For(VaultBackendKind.ProtonPass)?.Availability is VaultAvailability.VaultMissing)
         {
             status = await proxy.Services.GetRequiredService<VaultGateService>()
-                .UseExistingVaultAsync(VaultBackendKind.OnePassword, account.VaultName);
+                .UseExistingVaultAsync(VaultBackendKind.ProtonPass, account.VaultName);
         }
 
         if (!status.IsReady)
         {
             await proxy.DisposeAsync();
-            var detail = status.For(VaultBackendKind.OnePassword);
+            var detail = status.For(VaultBackendKind.ProtonPass);
             throw new InvalidOperationException(
-                "Could not open the 1Password vault with the service-account token. "
+                "Could not open the Proton Pass vault with the personal access token. "
                 + $"availability={detail?.Availability.ToString() ?? "unknown"}, "
                 + $"vault={detail?.VaultName ?? "<none>"}, detail={detail?.Detail ?? "<none>"}. "
                 + $"{account.Label} must reach a vault named '{account.VaultName}'.");
@@ -398,7 +468,7 @@ internal sealed class SystemTestHost : IAsyncDisposable
     /// Stops this host and starts a new one over the same vault, as a restart of the app would.
     ///
     /// Everything in memory goes: the config cache, the connection pool and its upstream sessions,
-    /// the loaded certificate. What the new host knows, it re-read from 1Password.
+    /// the loaded certificate. What the new host knows, it re-read from Proton Pass.
     /// </summary>
     public async Task RestartAsync(bool mtls)
     {
@@ -510,7 +580,7 @@ internal sealed class SystemTestHost : IAsyncDisposable
     /// </summary>
     /// <param name="tolerateFailures">
     /// True for the cleanup at the end, false for the sweep at the start, and the asymmetry is
-    /// deliberate. 1Password rate-limits vault writes, and this suite spends a couple of dozen of
+    /// deliberate. Vault writes are rate-limited, and this suite spends a couple of dozen of
     /// them per run; when the run is over the verdict is already decided and an item left behind
     /// costs nothing, because the next run's opening sweep takes it. Before the run it costs
     /// everything -- "the vault is empty at startup" would be asserting against a vault that is
@@ -543,14 +613,14 @@ internal sealed class SystemTestHost : IAsyncDisposable
             {
                 // Almost always the rate limit. Left for the next run's opening sweep.
             }
-            catch (VaultSaveException ex) when (ex.Message.Contains("rate limit", StringComparison.OrdinalIgnoreCase))
+            catch (VaultSaveException ex) when (IsRateLimited(ex.Message))
             {
                 // The opening sweep, throttled. Reported as itself rather than as the raw CLI
                 // error, because the raw one reads like a broken product and this is a quota:
-                // 1Password limits vault writes, and a pass of this suite spends a couple of dozen
+                // the manager limits vault writes, and a pass of this suite spends a couple of dozen
                 // of them, so runs in quick succession run out.
                 throw new InvalidOperationException(
-                    $"1Password is rate-limiting vault writes, with {deleted} of {deletable.Count} "
+                    $"Proton Pass is rate-limiting vault writes, with {deleted} of {deletable.Count} "
                     + "item(s) deleted. The suite cannot assert an empty vault against a vault it "
                     + "was not allowed to empty. Wait for the quota to reset and run again; the "
                     + "next opening sweep takes what this one left.",
@@ -562,10 +632,10 @@ internal sealed class SystemTestHost : IAsyncDisposable
         // items cannot do.
         //
         // ListLiveItemsAsync returns active items only, so an item that has been archived rather
-        // than deleted -- by a hand-run cleanup in the 1Password UI, or by a sweep that died
+        // than deleted -- by a hand-run cleanup in the manager's UI, or by a sweep that died
         // partway -- is invisible here and cannot be deleted. It is not invisible to the loader:
         // the Config note still indexes it, and the load that follows this sweep fetches every id
-        // the note names. 1Password answers that fetch with "item is not in an active state",
+        // the note names. 1Password answered that fetch with "item is not in an active state",
         // which is not one of the phrasings GetItemAsync reads as "gone", so it throws rather than
         // shrugging -- correctly, because a product that treated an unreadable item as a deleted
         // one would erase a user's credential over a transient fault.
@@ -607,7 +677,7 @@ internal sealed class SystemTestHost : IAsyncDisposable
     /// Waits for the vault to catch up, which is what App.ShutDown does before the process ends.
     ///
     /// Not optional, and the first run of this suite is what proved it. MutateAsync changes the
-    /// store in memory and only wakes the sync queue -- the write to 1Password is asynchronous. A
+    /// store in memory and only wakes the sync queue -- the write to the vault is asynchronous. A
     /// restart that did not wait tore the host down mid-write and the replacement read an empty
     /// vault, which looked exactly like "configuration does not survive a restart" and was in fact
     /// this harness being unfaithful to the shutdown it was meant to simulate.
@@ -631,7 +701,7 @@ internal sealed class SystemTestHost : IAsyncDisposable
                 // immediate, so the run would report "did not drain within 30 seconds" two seconds
                 // after asking, and the number sent every reader looking for something slow.
                 //
-                // Seen in CI: a stage failed this way in two seconds while 1Password was
+                // Seen in CI on 1Password: a stage failed this way in two seconds while it was
                 // rate-limiting the account's writes, and nothing in the message pointed at the
                 // quota.
                 var pending = Cache.HasPendingChanges;
@@ -639,8 +709,8 @@ internal sealed class SystemTestHost : IAsyncDisposable
                     $"The vault sync queue would not drain: state={queue.State}, pendingChanges={pending}, "
                     + $"storeIsFromAnotherVault={Cache.IsFromAnotherVault}. "
                     + "Anything asserted after this point would be racing an unfinished write. "
-                    + "A state of Failed or a refusal within a second or two is usually 1Password "
-                    + "rate-limiting the account's writes rather than anything slow.");
+                    + "A state of Failed or a refusal within a second or two is usually the password "
+                    + "manager rate-limiting the account's writes rather than anything slow.");
             }
         }
     }
