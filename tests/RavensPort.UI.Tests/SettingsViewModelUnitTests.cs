@@ -236,6 +236,16 @@ public class SettingsViewModelUnitTests
 
         await settings.SyncNowCommand.ExecuteAsync(null);
         Assert.Equal("Could not read the vault: locked", settings.StatusMessage);
+
+        // With something pending it saves instead, and never re-reads: a re-read would throw away
+        // the change it is meant to be saving.
+        await fixture.Store.MutateAsync(store =>
+            store.Routes.Add(new RouteMapping { PathPrefix = "/sync-now", Key = ProxyKey.Generate() }));
+        Assert.True(fixture.Store.HasPendingChanges);
+
+        await settings.SyncNowCommand.ExecuteAsync(null);
+        Assert.False(fixture.Store.HasPendingChanges);
+        Assert.StartsWith("Saved.", settings.StatusMessage);
     }
 
     /// <summary>
