@@ -1,6 +1,6 @@
 # System approval suite
 
-One ordered pass over the product against a **real 1Password vault**, from an empty vault to mTLS
+One ordered pass over the product against a **real Proton Pass vault**, from an empty vault to mTLS
 and back. Everything else in `tests/` runs against an in-memory vault; this is the only thing that
 exercises the vault, and it is the only thing in the repository with side effects outside its own
 temp directory.
@@ -17,16 +17,30 @@ which prerequisite they were waiting on instead of failing on its wreckage.
 
 ## Before you run it
 
-You need a 1Password **service account** token. The vault name is a constant in the product
-(`VaultConstants.VaultName` is `"RavensPort"`), so the token — not a setting — is what decides which
-account gets touched.
+You need [pass-cli](https://protonpass.github.io/pass-cli/) installed where RavensPort looks for it
+(Proton's installer puts it in `%LocalAppData%\Programs\ProtonPass`; CI unpacks a pinned,
+hash-checked copy there) and a Proton Pass **personal access token** for a throwaway vault.
 
-> **This suite deletes every RavensPort item in the vault it can reach.** "The vault is empty at
-> startup" is the first thing it asserts. Point it at a throwaway account whose only vault is a test
-> `RavensPort`. Pointed at a working install, it destroys those credentials, routes and funnels.
+Create an empty vault for it in the Proton Pass app (say `RavensPort CI`), then:
 
 ```powershell
-$env:OP_SERVICE_ACCOUNT_TOKEN = "ops_..."       # never commit this, never paste it in a PR
+pass-cli pat create --name "ravensport-ci" --expiration 3m
+pass-cli pat access grant --pat-name "ravensport-ci" --vault-name "RavensPort CI" --role editor
+```
+
+A token reaches only what it has been granted, so the grant — not a setting — is what decides which
+vault gets touched. Grant it that one vault and nothing else. The suite signs the token in with
+`pass-cli login` into a session directory of its own under `%TEMP%\RavensPort.SystemTests`, never
+the app's `%LocalAppData%\RavensPort\pass-session`, so running it does not sign you out of your own
+RavensPort. A token session lasts two hours, longer than a run; the token itself expires when you
+said it would, and an expired one fails stage 1 at the login, with pass-cli's reason.
+
+> **This suite deletes every RavensPort item in the vault it can reach.** "The vault is empty at
+> startup" is the first thing it asserts. Point it at a token whose only grant is a throwaway test
+> vault. Pointed at a working install, it destroys those credentials, routes and funnels.
+
+```powershell
+$env:RAVENSPORT_SYSTEM_TEST_PASS_TOKEN = "pst_...::..."   # never commit this, never paste it in a PR
 $env:RAVENSPORT_SYSTEM_TEST_ACK = "i-understand-this-erases-the-ravensport-vault"
 
 # Only needed if the vault is not called "RavensPort". The provider normally finds its vault by the
@@ -41,8 +55,9 @@ $env:RAVENSPORT_SYSTEM_TEST_OAUTH_TOKEN_ENDPOINT = "https://oauth-mock.mock.beec
 dotnet test tests/RavensPort.SystemTests/RavensPort.SystemTests.csproj
 ```
 
-**1Password rate-limits vault writes** — 100 an hour per service account — and one pass spends a
-couple of dozen. Runs back to back will eventually be throttled.
+**Vault writes may be rate-limited.** One pass spends a couple of dozen. 1Password, which this
+suite used before, allowed 100 an hour per service account; Proton publishes no limits. If
+back-to-back runs are throttled, add a second token (below).
 
 There is exactly one sweep, at the start. A run leaves its records behind and the *next* run deletes
 them, which is why the first thing asserted is that the vault is empty. Cleaning up at the end as
@@ -52,11 +67,11 @@ tidier ending to be tidy for.
 
 ### Spreading the load over more than one account
 
-The limit is per account, so a second one halves the rate either sees. Add it with a `_2` suffix —
-its own service account, its own vault:
+A limit is per account, so a second one halves the rate either sees. Add it with a `_2` suffix —
+its own token, its own vault:
 
 ```powershell
-$env:OP_SERVICE_ACCOUNT_TOKEN_2 = "ops_..."
+$env:RAVENSPORT_SYSTEM_TEST_PASS_TOKEN_2 = "pst_...::..."
 $env:RAVENSPORT_SYSTEM_TEST_VAULT_2 = "RavensPort CI 2"
 ```
 
@@ -69,7 +84,7 @@ Alternating blindly would be simpler and wrong: CI runners keep no state between
 nowhere to remember whose turn it is. The vaults themselves remember.
 
 Numbering must be contiguous. The suite stops at the first missing token, so a typo in
-`OP_SERVICE_ACCOUNT_TOKEN_3` means "there is no third account" rather than an error. An account that
+`RAVENSPORT_SYSTEM_TEST_PASS_TOKEN_3` means "there is no third account" rather than an error. An account that
 cannot be reached is skipped with a note and costs only its turn.
 
 The acknowledgement variable is deliberately long and deliberately not a boolean. A token alone is
@@ -122,7 +137,7 @@ The numbers below are the stage numbers in the test names.
 6. `Stage06_MtlsIsEnabledAndTheCertificateExported` — mTLS is switched on, a certificate minted and
    stored, and the PFX written to disk as the Settings tab's download would.
 7. `Stage07_TheConfigurationSurvivesARestart` — the host is torn down and rebuilt from nothing but
-   the token, so everything the second host knows came back out of 1Password: eight routes, three
+   the token, so everything the second host knows came back out of Proton Pass: eight routes, three
    funnels, three sources, three credentials, the mTLS setting and the issued access token.
 8. `Stage08_…`, `Stage09_…`, `Stage10_…` — 3, 4 and 9 run **again** over https with the client
    certificate, against records that survived the restart.
@@ -151,7 +166,7 @@ The numbers below are the stage numbers in the test names.
    among what was forwarded.
 
    Run before mTLS and again after the restart, where the host never performed an exchange at all
-   and the token came back out of 1Password.
+   and the token came back out of Proton Pass.
 10. The vault is emptied again, item by item — except the Config item, which is the stamp that
     identifies the vault rather than data in it. Deleting that does not leave an empty vault, it
     leaves an unrecognisable one.
@@ -159,10 +174,13 @@ The numbers below are the stage numbers in the test names.
 ## What it does not cover, and why
 
 **The installer and the GUI.** Not an omission — unattended operation is impossible by design.
-`OnePasswordSession` refuses to persist a service-account token ("an install that starts at login
-serves nothing until someone types the token in"), and the one place a token *can* be kept,
-`HelloKeyProtector`, needs a Windows Hello gesture to give it back and "cannot do so quietly". So an
-installed `RavensPort.exe` started without a human has no vault and serves nothing.
+The app signs in to Proton Pass only through the browser, and keeps the session key only under
+`HelloKeyProtector`, which needs a Windows Hello gesture to give it back and "cannot do so quietly".
+So an installed `RavensPort.exe` started without a human has no vault and serves nothing.
+
+**The 1Password backend.** This suite used to run against 1Password through a service account. It
+now runs against Proton Pass only, so `OnePasswordVaultProvider` and the native SDK client are
+covered by the in-memory and unit suites alone.
 
 This suite therefore hosts the same pipeline in-process — the same guard, funnel gate, funnel
 endpoints and YARP, in the same order — against the real vault. That covers everything between the

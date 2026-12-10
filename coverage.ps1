@@ -5,8 +5,8 @@
 .DESCRIPTION
     RavensPort.Core is exercised from two directions. RavensPort.Core.Tests drives it against an
     InMemoryVault and a temp directory; RavensPort.SystemTests drives the same assembly against a
-    real 1Password account. Neither number is interesting on its own -- the unit suite never reaches
-    the code paths behind the native vault client, and the system suite deliberately does not
+    real Proton Pass vault. Neither number is interesting on its own -- the unit suite never reaches
+    the code paths behind a real pass-cli, and the system suite deliberately does not
     re-prove the branch coverage the unit suite already has. The union is the figure worth looking
     at, and producing it is what this script exists for.
 
@@ -34,7 +34,7 @@
     The usual local loop: unit coverage only, no 1Password account needed, report opens when done.
 
 .EXAMPLE
-    $env:OP_SERVICE_ACCOUNT_TOKEN = '<token for a throwaway account>'
+    $env:RAVENSPORT_SYSTEM_TEST_PASS_TOKEN = '<personal access token for a throwaway vault>'
     $env:RAVENSPORT_SYSTEM_TEST_ACK = 'i-understand-this-erases-the-ravensport-vault'
     ./coverage.ps1
 
@@ -118,7 +118,7 @@ $ranUnit = $true
 # in that project reports Skipped, which produces a Cobertura report of zeroes -- and merging that
 # in would drag the combined figure down for a reason that has nothing to do with the code.
 $systemExit = 0
-$token = $env:OP_SERVICE_ACCOUNT_TOKEN
+$token = $env:RAVENSPORT_SYSTEM_TEST_PASS_TOKEN
 $ack   = $env:RAVENSPORT_SYSTEM_TEST_ACK
 
 if ($SkipSystemTests) {
@@ -127,7 +127,7 @@ if ($SkipSystemTests) {
 }
 elseif ([string]::IsNullOrWhiteSpace($token) -or [string]::IsNullOrWhiteSpace($ack)) {
     Write-Host ""
-    Write-Host "System suite skipped: OP_SERVICE_ACCOUNT_TOKEN and RAVENSPORT_SYSTEM_TEST_ACK are not both set." -ForegroundColor Yellow
+    Write-Host "System suite skipped: RAVENSPORT_SYSTEM_TEST_PASS_TOKEN and RAVENSPORT_SYSTEM_TEST_ACK are not both set." -ForegroundColor Yellow
     Write-Host "  See tests/RavensPort.SystemTests/README.md. Pass -SkipSystemTests to silence this." -ForegroundColor Yellow
 }
 else {
