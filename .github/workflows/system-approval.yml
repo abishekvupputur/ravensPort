@@ -14,10 +14,10 @@ name: System Approval
 #   requests running at once would clear and seed the same vault at the same time and produce
 #   failures that belong to neither of them. One run at a time, repository-wide.
 #
-#   It degrades to skipped rather than failing when the secret is absent. Pull requests from forks
-#   get no secrets, so the token is empty, so RequiresAccessTokenFact skips and the job passes
-#   green having proved nothing. That is the correct outcome for a fork: the alternative is a red
-#   check on every outside contribution for a credential they were never going to have.
+#   It fails, never skips, when it cannot run. A green check that proved nothing is worse than a
+#   red one: the system suite has to pass on every change. Pull requests from forks get no secrets
+#   and fail here by design. Dependabot pull requests read Dependabot secrets, not Actions secrets,
+#   so the token and acknowledgement have to be set in both places.
 #
 # The vault the token reaches must be a throwaway. A personal access token reaches only the vaults it
 # has been granted, so grant it the editor role on one test vault and nothing else: the grants are
@@ -96,16 +96,13 @@ jobs:
       # Whether the suite is about to run for real, decided before it runs and recorded as an
       # output rather than inferred afterwards.
       #
-      # This matters because of how this workflow degrades. On a fork PR the secrets are empty,
-      # every test reports Skipped, and the job passes green -- which is the right outcome for a
-      # fork, but it means "the job succeeded" says nothing about whether any vault code executed.
-      # A skipped run still emits a Cobertura report; it is simply all zeroes. Merging that into the
-      # combined figure would be harmless arithmetic (a union with nothing is unchanged) and
-      # thoroughly misleading presentation, because the summary would claim the system half was
-      # included when it contributed no lines at all.
+      # Without the token, or without the exact acknowledgement, every test would report Skipped
+      # and `dotnet test` would exit 0 -- a green check that proved nothing. These are the only two
+      # things RequiresAccessTokenFact skips on, so checking them here, with the same rule, turns
+      # every skip into a failure that names what is missing. Neither value is echoed.
       #
-      # So the upload below is conditioned on this, and coverage.yml reports "system suite did not
-      # run" when the artifact is absent. Neither variable is echoed; only whether both are set.
+      # The output still gates the coverage upload below, which matters only if this step is ever
+      # relaxed again: coverage.yml reports "system suite did not run" when the artifact is absent.
       - name: Check whether the suite can run
         id: gate
         shell: pwsh
@@ -113,10 +110,21 @@ jobs:
           RAVENSPORT_SYSTEM_TEST_PASS_TOKEN: ${{ secrets.RAVENSPORT_SYSTEM_TEST_PASS_TOKEN }}
           RAVENSPORT_SYSTEM_TEST_ACK: ${{ secrets.RAVENSPORT_SYSTEM_TEST_ACK }}
         run: |
-          $ready = -not ([string]::IsNullOrWhiteSpace($env:RAVENSPORT_SYSTEM_TEST_PASS_TOKEN) -or
-                         [string]::IsNullOrWhiteSpace($env:RAVENSPORT_SYSTEM_TEST_ACK))
+          $missing = @()
+          if ([string]::IsNullOrWhiteSpace($env:RAVENSPORT_SYSTEM_TEST_PASS_TOKEN)) {
+            $missing += "secret RAVENSPORT_SYSTEM_TEST_PASS_TOKEN is empty"
+          }
+          if ($env:RAVENSPORT_SYSTEM_TEST_ACK -cne "i-understand-this-erases-the-ravensport-vault") {
+            $missing += "secret RAVENSPORT_SYSTEM_TEST_ACK is not the acknowledgement value"
+          }
+          $ready = $missing.Count -eq 0
           "ready=$($ready.ToString().ToLowerInvariant())" | Out-File $env:GITHUB_OUTPUT -Append
-          Write-Host "System suite will run: $ready"
+          if (-not $ready) {
+            # Forks and Dependabot see no Actions secrets; see the header of this file.
+            foreach ($m in $missing) { Write-Host "::error::System suite cannot run: $m" }
+            exit 1
+          }
+          Write-Host "System suite will run."
 
       # Named rather than inherited from the job, so the token is on exactly one step. It is a
       # bearer credential for every vault it has been granted: the fewer steps that can see it, the fewer
