@@ -10,26 +10,26 @@
       },
       "Google.Apis": {
         "type": "Transitive",
-        "resolved": "1.78.0",
-        "contentHash": "pKMYqVircLwkdWwTIkNlwJ8FlUNuG9ZqkmnyJ03vJ51j/Ph59+C/Cp4XWLj0NeeTH6LmLaScweJ3kw+kjZ+clg==",
+        "resolved": "1.79.0",
+        "contentHash": "ms8XFypzG6Vn0nUv2KsvuZgGE0StWTqawAfqGpne1yW2tVpqMt66FwaDt4+/9BqI2Mj6BBJOFpMYBa6pblPdiQ==",
         "dependencies": {
-          "Google.Apis.Core": "1.78.0"
+          "Google.Apis.Core": "1.79.0"
         }
       },
       "Google.Apis.Auth": {
         "type": "Transitive",
-        "resolved": "1.78.0",
-        "contentHash": "C+Jzd1tTqZ3/2wVi5Tlkcvqt/+o67/JHvXSZCy89CfhSRwL5bm1HsKbk1KM0sBKGc/RKC8Pr/FsG6n6OZO/MFA==",
+        "resolved": "1.79.0",
+        "contentHash": "4JVBWtmp9SZnR4azdP9hODgoJ+XC/jFSpCA71mVvjcyhQEBHh0X78gjAEYUf+Pa1ziy8Jgg8z95+/E2oUrOQdg==",
         "dependencies": {
-          "Google.Apis": "1.78.0",
-          "Google.Apis.Core": "1.78.0",
+          "Google.Apis": "1.79.0",
+          "Google.Apis.Core": "1.79.0",
           "System.Management": "7.0.2"
         }
       },
       "Google.Apis.Core": {
         "type": "Transitive",
-        "resolved": "1.78.0",
-        "contentHash": "rkiq62czYwim6XtS4GEI80zQMOHZbB8UqP3oeFcjvj8x5bUmdWagcT7oHQeQhMR1eq9tbmpvYvNy490iDvk6bQ==",
+        "resolved": "1.79.0",
+        "contentHash": "NyWtwuQ/Nao2Y477561Nc3IXvikX8S31DfXIB+8QldnBx1hni9Ivig9vitA3tWLf5l+ZZY0SEXtR/y/giHW+DQ==",
         "dependencies": {
           "Newtonsoft.Json": "13.0.4"
         }
@@ -162,26 +162,26 @@
       },
       "ModelContextProtocol": {
         "type": "Transitive",
-        "resolved": "2.4.0",
-        "contentHash": "3oMhK5W0G3H8+1SbMosV7meE6sKQfmzLKSNtjQ3dGZ+IJU5RomKTs/bKWHFyOJQNMWk//+iClQJfcMpHnwCFsg==",
+        "resolved": "2.4.1",
+        "contentHash": "12asNu6jYqePI7hYq6JaH4NkUhaX4PCYRPEzCTI7wb70NR85wTSlsVqyJVZ1meXgRyrliricRro9p4+QN9srMQ==",
         "dependencies": {
           "Microsoft.Extensions.Caching.Abstractions": "10.0.14",
           "Microsoft.Extensions.Hosting.Abstractions": "10.0.14",
-          "ModelContextProtocol.Core": "[2.4.0]"
+          "ModelContextProtocol.Core": "[2.4.1]"
         }
       },
       "ModelContextProtocol.AspNetCore": {
         "type": "Transitive",
-        "resolved": "2.4.0",
-        "contentHash": "qo04FrgNKc5obyjzqd8CTu1vofrxcbKnOFVzxQ1+b3G9SBluwRMT31NZTztegJ1QDri4Z/3jUe8UqaIc+2xmCw==",
+        "resolved": "2.4.1",
+        "contentHash": "SS20clzKgS4bmKQi7J7dsYdZiVRjTSDafTR1Y8Fdlg4AQjcr5chCC6fNNMVsk/hdvoBsgTfZTvepMB1MjrydTA==",
         "dependencies": {
-          "ModelContextProtocol": "[2.4.0]"
+          "ModelContextProtocol": "[2.4.1]"
         }
       },
       "ModelContextProtocol.Core": {
         "type": "Transitive",
-        "resolved": "2.4.0",
-        "contentHash": "q98pZMlcxhsh0LpGXcT2ow7sGNveCPhDlJT3zJ7Cz5nNyPmPkm8P57dUIUpzv1w6qWbdSZcR/Z+RbZtNYjEmXQ==",
+        "resolved": "2.4.1",
+        "contentHash": "wo7SzY5Ro6+YEPFpONnODZVz5rQQ/mKw0NziJr0iM6fvMpmbUAvlVBdK8DlXDeQS93YS3EmYCt4UueCxPSYzBg==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.11.0",
           "Microsoft.Extensions.Logging.Abstractions": "10.0.14"
@@ -251,13 +251,13 @@
       "ravensport.core": {
         "type": "Project",
         "dependencies": {
-          "Google.Apis.Auth": "[1.78.0, )",
+          "Google.Apis.Auth": "[1.79.0, )",
           "IdentityModel.OidcClient": "[6.0.0, )",
           "Microsoft.ML.OnnxRuntime": "[1.32.0, )",
           "Microsoft.ML.Tokenizers": "[3.0.0, )",
           "Microsoft.OpenApi": "[3.11.1, )",
           "Microsoft.OpenApi.YamlReader": "[3.11.1, )",
-          "ModelContextProtocol.AspNetCore": "[2.4.0, )",
+          "ModelContextProtocol.AspNetCore": "[2.4.1, )",
           "Tokenizers.DotNet": "[1.4.1, )",
           "Tokenizers.DotNet.runtime.linux-arm64": "[1.4.1, )",
           "Tokenizers.DotNet.runtime.linux-x64": "[1.4.1, )",
