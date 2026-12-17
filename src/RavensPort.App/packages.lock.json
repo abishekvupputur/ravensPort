@@ -385,7 +385,7 @@
         "type": "Project",
         "dependencies": {
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "RavensPort.Core": "[5.1.0, )"
+          "RavensPort.Core": "[5.1.1, )"
         }
       }
     },
@@ -760,7 +760,7 @@
         "type": "Project",
         "dependencies": {
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "RavensPort.Core": "[5.1.0, )"
+          "RavensPort.Core": "[5.1.1, )"
         }
       }
     }
