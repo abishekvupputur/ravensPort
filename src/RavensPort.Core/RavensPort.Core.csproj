@@ -71,7 +71,7 @@
       System.Security.Cryptography.ProtectedData is gone with SecureStore: DPAPI was the whole of
       the old local store, and secrets now live in the user's password manager instead.
     -->
-    <PackageReference Include="Google.Apis.Auth" Version="1.79.0" />
+    <PackageReference Include="Google.Apis.Auth" Version="1.80.0" />
     <PackageReference Include="Microsoft.OpenApi" Version="3.11.1" />
     <PackageReference Include="Microsoft.OpenApi.YamlReader" Version="3.11.1" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
