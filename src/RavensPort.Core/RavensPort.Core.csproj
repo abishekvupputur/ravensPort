@@ -74,7 +74,7 @@
     <PackageReference Include="Google.Apis.Auth" Version="1.80.0" />
     <PackageReference Include="Microsoft.OpenApi" Version="3.11.1" />
     <PackageReference Include="Microsoft.OpenApi.YamlReader" Version="3.11.1" />
-    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
     <PackageReference Include="IdentityModel.OidcClient" Version="6.0.0" />
     <!-- Filters: tokenizers for the ONNX models (WordPiece for embeddings, SentencePiece for GLiNER). -->
